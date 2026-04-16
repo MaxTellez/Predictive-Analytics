@@ -1,0 +1,116 @@
+---
+title: "Predictive Analytics "
+author: "Max Tellez"
+date: "2026-03-18"
+output: html_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+#### Approach
+1. read the file
+2. Exploratory data analysis (summary statistics + data clean up )
+3. split the data into the train and test
+4. create regression model 
+5. test the regression model (making predictions)
+6. capture test MSE
+
+```{r}
+housing<-read.csv ("07_Regression_Boston_Housing_Prices.csv")
+head(housing, 5)
+```
+
+-Data Analysis
+```{r}
+summary(housing)
+```
+-Replace NA Values in CRIM, LSTAT, ZN, and INDUS with 0 
+-replace NA values with AGE column with mean value of age
+```{r}
+housing$CRIM <- replace(housing$CRIM, is.na(housing$CRIM), 0)
+housing$LSTAT <- replace(housing$LSTAT, is.na(housing$LSTAT), 0)
+housing$ZN <- replace(housing$ZN, is.na(housing$ZN), 0)
+housing$INDUS <- replace(housing$INDUS, is.na(housing$INDUS), 0)
+housing$CHAS <- replace(housing$CHAS, is.na(housing$CHAS), 0)
+housing$AGE <- replace(housing$AGE, is.na(housing$AGE), mean(housing$AGE, na.rm = T))
+
+```
+
+- Run the summary statistics again to check if there are anymore NA values.
+```{r}
+summary(housing)
+```
+
+-split the data into training and testing datasets
+```{r}
+set.seed(1234)
+sample_split <- sample(c(TRUE, FALSE), 
+       size = nrow(housing), 
+       replace = TRUE,
+       prob =c(0.8, 0.2))
+train <- housing[sample_split == TRUE, ] # train sample is based on index vals of sample_split
+test <- housing[sample_split == FALSE, ]
+
+```
+
+-create a model using train simple and later test it on test sample
+```{r}
+model <- lm(MEDV~., data = train)
+summary(model)
+```
+-implement model selection using step approach
+```{r}
+min_model <- lm(MEDV~1, data = train)
+max_model <- step(min_model, scope = (~CRIM + ZN + INDUS + CHAS + NOX + RM + AGE + DIS + RAD + TAX + PTRATIO + B + LSTAT), direction="forward", trace=1)
+summary(max_model)
+```
+
+
+-make predictions
+```{r}
+predicted_output <- predict(max_model, test[-14])
+head(predicted_output)
+```
+
+-Run correlation anaylsis
+```{r}
+library(ggcorrplot)
+correlation_matrix <- cor(housing)
+ggcorrplot(
+  correlation_matrix,
+  type = c("lower"),
+  lab = TRUE,
+  lab_size = 2,
+  digits = 1
+)
+```
+
+- Capture the MSE from train and test data
+```{r}
+train_error <- sum((model$residuals)^2)/nrow(train)
+test_error <- sum((test$MEDV - predicted_output)^2)/nrow(test)
+print(paste("Train Error: ", test_error, "Test Error", test_error))
+```
+
+- Run Lasso and Compare 
+```{r}
+library(caret)
+
+training_parameters <- trainControl(method = "repeatedcv", number = 10, repeats = 5, verboseIter = F)
+
+lasso_model <- train(MEDV ~., 
+                     data = train, 
+                     method = 'glmnet',
+                     tuneGrid = expand.grid(alpha = 1, 
+                                            lambda = seq(0, 5, length = 50)), trControl = training_parameters
+summary(lasso_model)                     
+```
+
+- diagnostic plots (base linear model)
+
+```{r}
+plot(max_model)
+```
+
